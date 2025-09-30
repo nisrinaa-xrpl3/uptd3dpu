@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Presensi HeavyCheck</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            color: #fff;
+        }
+
+        #background-img {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: -1;
+            filter: brightness(50%) blur(2px);
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 40px auto;
+            background: rgba(0, 0, 0, 0.85); 
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 0 30px rgba(255,165,0,0.5); 
+            animation: fadeIn 1s ease-in-out;
+            position: relative;
+            z-index: 1;
+        }
+
+        h2, h3 {
+            text-align: center;
+            color: #f39c12; 
+        }
+
+        input, select, button {
+            padding: 12px;
+            margin: 8px 0;
+            width: 100%;
+            border-radius: 8px;
+            border: none;
+            font-size: 16px;
+        }
+
+        button {
+            background: linear-gradient(45deg, #f39c12, #e67e22);
+            color: #fff;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        button:disabled {
+            background: #555;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        button:hover:not(:disabled) {
+            transform: scale(1.02);
+            box-shadow: 0 4px 12px rgba(243, 156, 18, 0.4);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+            background: #fff;
+            color: #222;
+        }
+        table, th, td { border: 1px solid #ddd; }
+        th, td { padding: 10px; text-align: center; }
+
+        .popup {
+            visibility: hidden;
+            position: fixed;
+            left: 50%;
+            top: 20%;
+            transform: translateX(-50%);
+            background: #27ae60;
+            color: #fff;
+            padding: 15px 25px;
+            border-radius: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.8s ease, top 0.8s ease;
+            z-index: 1000;
+        }
+
+        .popup.show {
+            visibility: visible;
+            opacity: 1;
+            top: 30%;
+        }
+
+        /* Styling Kamera */
+        #cameraContainer {
+            margin: 20px 0;
+            text-align: center;
+            border: 2px solid #f39c12;
+            border-radius: 10px;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.1);
+        }
+        video, canvas {
+            width: 100%;
+            max-width: 400px;
+            height: auto;
+            border-radius: 8px;
+            display: block;
+            margin: 10px auto;
+        }
+    </style>
+</head>
+<body>
+    <img id="background-img" src="alat berat.jpg" alt="Background Kantor">
+    
+    <div class="container">
+        <h2>🚧 Aplikasi Presensi HeavyCheck 🚧</h2>
+        
+        <div id="loginForm">
+            <h3>Login Karyawan</h3>
+            <select id="nama" onchange="isiNIK()">
+                <option value="">-- Pilih Nama --</option>
+            </select>
+            <input type="text" id="nik" placeholder="NIK Pegawai" readonly>
+            <input type="password" id="pin" placeholder="Masukkan PIN (Contoh: 1234)">
+            <button onclick="login()">Login</button>
+        </div>
+        
+        <div id="absenSection" style="display:none;">
+            <h3 id="welcomeText"></h3>
+            
+            <div id="cameraContainer">
+                <h4>📷 Bukti Foto Selfie</h4>
+                <video id="videoElement" autoplay></video>
+                <canvas id="canvasElement" style="display:none;"></canvas>
+                <button onclick="ambilFoto()">Ambil Foto</button>
+                <img id="photoPreview" style="display:none; margin-top:15px; border: 3px solid #2ecc71;" alt="Foto Bukti">
+            </div>
+
+            <button id="absenHadirButton" onclick="absenKaryawan('Hadir')" disabled>Absen Hadir</button>
+            <button id="absenPulangButton" onclick="absenKaryawan('Pulang')" disabled>Absen Pulang</button>
+            
+            <hr style="border-color:#f39c12; margin: 20px 0;">
+
+            <h3>Data Absensi Hari Ini</h3>
+            <div class="table-container">
+                <table id="absenTable">
+                    <thead>
+                        <tr>
+                            <th>Nama</th>
+                            <th>NIK</th>
+                            <th>Tanggal</th>
+                            <th>Jam Hadir</th>
+                            <th>Jam Pulang</th>
+                            <th>Foto</th>
+                        </tr>
+                    </thead>
+                    <tbody id="karyawanTable"></tbody>
+                </table>
+            </div>
+            <button onclick="exportCSV()">📂 Export ke CSV</button>
+
+            <h3 style="margin-top:30px;">Daftar Belum Absen Hadir</h3>
+            <ul id="belumAbsenList" style="background:#fff;color:#000;padding:15px;border-radius:10px;"></ul>
+            
+            <h3 style="margin-top:30px;">Rekap Bulanan</h3>
+            <div class="table-container">
+                <table id="rekapTable">
+                    <thead>
+                        <tr>
+                            <th>Nama</th>
+                            <th>Hadir (x)</th>
+                            <th>Pulang (x)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rekapBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="popup" class="popup"></div>
+
+    <script>
+        // Data karyawan telah diperbarui sesuai screenshot Excel.
+        const karyawanData = [
+            { nama: "SOLIKIN", nik: "3374041004800004", pin: "1234" },
+            { nama: "SUNARTO", nik: "3374063012720007", pin: "1234" },
+            { nama: "ROCHMAD", nik: "3374041209650002", pin: "1234" },
+            { nama: "AGUS SUMARYONO", nik: "3374031707690001", pin: "5678" },
+            { nama: "GUNAWAN", nik: "3374042404760004", pin: "5678" },
+            { nama: "SATYA ADIGUNA", nik: "3322010205890001", pin: "0000" },
+            { nama: "JUMELAN", nik: "3322071104890001", pin: "0000" },
+            { nama: "LESTANTO", nik: "3322100711710003", pin: "0000" },
+            { nama: "WIHENDRO WIBOWO", nik: "3322041809720004", pin: "0000" },
+            { nama: "WAHYONO", nik: "3322102107790000", pin: "0000" },
+            { nama: "HANDONO", nik: "3322101310700002", pin: "1234" },
+            { nama: "AGUS BUDYANTO", nik: "3374161408090001", pin: "1234" },
+            { nama: "SURIS WIGIYANTO", nik: "3374081103750002", pin: "1234" },
+            { nama: "MUAMAR KADAFI", nik: "3315191203820001", pin: "1234" },
+            { nama: "AHMAD RITADLUN", nik: "3315192411850001", pin: "1234" },
+            { nama: "SUPRIYADI", nik: "3374140908580004", pin: "1234" },
+            { nama: "SURIONO", nik: "3374140908850004", pin: "1234" },
+            { nama: "TEGUH SULISTIONO", nik: "3315180210950002", pin: "1234" },
+            { nama: "DITO HANAFI ADINUGROHO", nik: "3374102706010002", pin: "1234" },
+            { nama: "CHELSEA SENAL", nik: "3374091903050000", pin: "1234" },
+            { nama: "SLAMET RIYADI", nik: "3374031011730003", pin: "1234" },
+            { nama: "PARIYANTO", nik: "3322042007770003", pin: "1234" },
+            { nama: "ANDRE BAGUS WICAKSONO", nik: "3374042104960002", pin: "1234" },
+            { nama: "MUSBIKIN", nik: "3321050706770006", pin: "1234" },
+            { nama: "ROSIDI", nik: "3321050607810006", pin: "1234" },
+            { nama: "SUTARNO", nik: "3374072509690004", pin: "1234" },
+            { nama: "SUTRISNO", nik: "3321051203830008", pin: "1234" },
+            { nama: "NUR RANGGA GALIH", nik: "3374091506010003", pin: "1234" },
+            { nama: "ANDRE PUTRA PAMUNGKAS", nik: "3314110101990020", pin: "1234" },
+            { nama: "SURATNO", nik: "3374131206610004", pin: "1234" },
+            { nama: "BENNY RANO PRASETYO", nik: "3374132909830007", pin: "1234" },
+            { nama: "TOMAS DENTOEGO SOEWITO", nik: "3374132706870001", pin: "1234" },
+            { nama: "SUPRIYANTO", nik: "3374130205710005", pin: "1234" },
+            { nama: "RUDIMAN", nik: "3374130703560004", pin: "1234" },
+            { nama: "RIO GAUTAMA", nik: "3374150608870002", pin: "1234" }
+        ];
+
+
+        let currentUser = null;
+        let absensi = JSON.parse(localStorage.getItem("absensi")) || [];
+        let photoProofBase64 = null; 
+        let videoStream = null; 
+
+        // Lokasi kantor (Semarang)
+        const kantorLat = -6.985385;
+        const kantorLng = 110.440257;
+        const maxDistance = 0.2; // Jarak maksimum dalam km (200 meter)
+
+        // --- FUNGSI LOGIN ---
+
+        const selectNama = document.getElementById("nama");
+        karyawanData.forEach(k => {
+            const opt = document.createElement("option");
+            opt.value = k.nama;
+            opt.textContent = k.nama;
+            selectNama.appendChild(opt);
+        });
+
+        function isiNIK() {
+            const selectedNama = document.getElementById("nama").value;
+            const nikField = document.getElementById("nik");
+            const karyawan = karyawanData.find(k => k.nama === selectedNama);
+            nikField.value = karyawan ? karyawan.nik : "";
+        }
+
+        function login() {
+            const nama = document.getElementById("nama").value;
+            const nik = document.getElementById("nik").value;
+            const pin = document.getElementById("pin").value;
+            const karyawan = karyawanData.find(k => k.nama === nama && k.nik === nik);
+
+            if (!karyawan) {
+                showPopup("Nama atau NIK tidak ditemukan.");
+                return;
+            }
+
+            // Pengecekan PIN
+            if (karyawan.pin !== pin) {
+                showPopup("PIN salah! Akses ditolak.");
+                return;
+            }
+
+            // Login Berhasil
+            currentUser = { nama, nik, pin };
+            document.getElementById("loginForm").style.display = "none";
+            document.getElementById("absenSection").style.display = "block";
+            document.getElementById("welcomeText").innerText =
+                "Selamat datang, " + nama + " (NIK: " + nik + ")";
+            
+            initCamera();
+
+            loadAbsensi();
+            updateBelumAbsen();
+            updateRekap();
+            showPopup("Selamat datang, otentikasi berhasil! 🔓");
+        }
+        
+        // --- FUNGSI KAMERA ---
+
+        function initCamera() {
+            const video = document.getElementById('videoElement');
+            const photoPreview = document.getElementById('photoPreview');
+            photoPreview.style.display = 'none';
+            video.style.display = 'block';
+
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user' } }) 
+                    .then(stream => {
+                        videoStream = stream;
+                        video.srcObject = stream;
+                        document.getElementById('absenHadirButton').disabled = true;
+                        document.getElementById('absenPulangButton').disabled = true;
+                    })
+                    .catch(error => {
+                        console.error("Gagal mengakses kamera:", error);
+                        showPopup("Gagal mengakses kamera! Izin dibutuhkan. 🚫");
+                        video.style.display = 'none';
+                    });
+            } else {
+                showPopup("Browser Anda tidak mendukung akses kamera.");
+                video.style.display = 'none';
+            }
+        }
+        
+        function ambilFoto() {
+            const video = document.getElementById('videoElement');
+            const canvas = document.getElementById('canvasElement');
+            const photoPreview = document.getElementById('photoPreview');
+            
+            if (videoStream) {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                const context = canvas.getContext('2d');
+                
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                
+                photoProofBase64 = canvas.toDataURL('image/jpeg');
+                
+                photoPreview.src = photoProofBase64;
+                photoPreview.style.display = 'block';
+                video.style.display = 'none';
+
+                document.getElementById('absenHadirButton').disabled = false;
+                document.getElementById('absenPulangButton').disabled = false;
+                showPopup("Foto bukti berhasil diambil! Silakan absen. ✅");
+            } else {
+                showPopup("Kamera belum aktif. Coba lagi.");
+            }
+        }
+
+        function stopCamera() {
+            if (videoStream) {
+                videoStream.getTracks().forEach(track => track.stop());
+                videoStream = null;
+            }
+        }
+
+        // --- FUNGSI GEOFENCING ---
+
+        function getDistance(lat1, lon1, lat2, lon2) {
+            const R = 6371; 
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) *
+                Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c; 
+        }
+
+        // --- FUNGSI ABSENSI UTAMA ---
+
+        function absenKaryawan(status) {
+            if (!photoProofBase64) {
+                showPopup("Ambil foto bukti selfie terlebih dahulu! 📸");
+                return;
+            }
+            
+            showPopup("Mencari lokasi, mohon tunggu...");
+            document.getElementById('absenHadirButton').disabled = true;
+            document.getElementById('absenPulangButton').disabled = true;
+
+            if (!navigator.geolocation) {
+                showPopup("Geolocation tidak didukung browser Anda! 🛑");
+                enableAbsenButtons();
+                return;
+            }
+
+            navigator.geolocation.getCurrentPosition(pos => {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                const distance = getDistance(lat, lng, kantorLat, kantorLng);
+
+                // --- Pengecekan Lokasi (Geofencing) ---
+                if (distance > maxDistance) {
+                    showPopup("Anda berada di luar area kantor! (" + (distance * 1000).toFixed(0) + " meter)");
+                    enableAbsenButtons();
+                    return;
+                }
+                
+                // --- Proses Pencatatan Absensi ---
+                stopCamera();
+                
+                const today = new Date().toLocaleDateString('id-ID', {day: '2-digit', month: '2-digit', year: 'numeric'});
+                const time = new Date().toLocaleTimeString('id-ID');
+
+                let entry = absensi.find(a => 
+                    a.nik === currentUser.nik && 
+                    a.tanggal === today
+                );
+                
+                let successMessage = "";
+                
+                if (!entry) {
+                    const newEntry = { 
+                        nama: currentUser.nama, 
+                        nik: currentUser.nik, 
+                        tanggal: today, 
+                        hadir: status === "Hadir" ? time : "-", 
+                        pulang: status === "Pulang" ? time : "-",
+                        foto_hadir: status === "Hadir" ? photoProofBase64 : "-",
+                        foto_pulang: status === "Pulang" ? photoProofBase64 : "-",
+                    };
+                    absensi.push(newEntry);
+                    successMessage = `Absen ${status} berhasil! (Jarak: ${(distance * 1000).toFixed(0)} meter)`;
+                } else {
+                    if (status === "Hadir" && entry.hadir === "-") {
+                        entry.hadir = time;
+                        entry.foto_hadir = photoProofBase64;
+                        successMessage = `Absen Hadir berhasil diperbarui! (Jarak: ${(distance * 1000).toFixed(0)} meter)`;
+                    } else if (status === "Pulang" && entry.pulang === "-") {
+                        entry.pulang = time;
+                        entry.foto_pulang = photoProofBase64;
+                        successMessage = `Terima kasih, pulang berhasil dicatat! (Jarak: ${(distance * 1000).toFixed(0)} meter)`;
+                    } else {
+                        showPopup(`Anda sudah absen ${status} hari ini!`);
+                        enableAbsenButtons();
+                        return;
+                    }
+                }
+                
+                saveAbsensi();
+                loadAbsensi();
+                updateBelumAbsen();
+                updateRekap();
+                showPopup(successMessage);
+                enableAbsenButtons();
+
+            }, error => {
+                showPopup("Gagal mendapatkan lokasi. Pastikan izin lokasi aktif. Error: " + error.message);
+                enableAbsenButtons();
+            }, {
+                enableHighAccuracy: true,
+                timeout: 10000,
+                maximumAge: 0
+            });
+        }
+
+        function enableAbsenButtons() {
+            document.getElementById('absenHadirButton').disabled = false;
+            document.getElementById('absenPulangButton').disabled = false;
+        }
+
+        // --- FUNGSI DATA DAN TAMPILAN ---
+        
+        function updateBelumAbsen() {
+            const today = new Date().toLocaleDateString('id-ID', {day: '2-digit', month: '2-digit', year: 'numeric'});
+            const belumAbsen = karyawanData
+                .filter(k => !absensi.some(a => a.nik === k.nik && a.tanggal === today && a.hadir !== "-"))
+                .map(k => "<li>" + k.nama + "</li>")
+                .join("");
+            document.getElementById("belumAbsenList").innerHTML = belumAbsen || "<li>Semua sudah absen Hadir hari ini ✅</li>";
+        }
+        
+        function updateRekap() {
+            const rekapBody = document.getElementById("rekapBody");
+            rekapBody.innerHTML = "";
+            const rekapData = {};
+            
+            absensi.forEach(a => {
+                if (!rekapData[a.nik]) {
+                    rekapData[a.nik] = { nama: a.nama, hadirCount: 0, pulangCount: 0 };
+                }
+                if (a.hadir && a.hadir !== "-") {
+                    rekapData[a.nik].hadirCount++;
+                }
+                if (a.pulang && a.pulang !== "-") {
+                    rekapData[a.nik].pulangCount++;
+                }
+            });
+            
+            karyawanData.forEach(k => {
+                const data = rekapData[k.nik];
+                if (data && (data.hadirCount > 0 || data.pulangCount > 0)) {
+                    const row = rekapBody.insertRow();
+                    row.insertCell(0).innerText = k.nama;
+                    row.insertCell(1).innerText = data.hadirCount;
+                    row.insertCell(2).innerText = data.pulangCount;
+                }
+            });
+        }
+
+        function loadAbsensi() {
+            const tableBody = document.getElementById("karyawanTable");
+            tableBody.innerHTML = "";
+            const today = new Date().toLocaleDateString('id-ID', {day: '2-digit', month: '2-digit', year: 'numeric'});
+            
+            absensi.forEach(a => {
+                if (a.tanggal === today && (a.hadir !== "-" || a.pulang !== "-")) {
+                    const newRow = tableBody.insertRow();
+                    newRow.insertCell(0).innerText = a.nama;
+                    newRow.insertCell(1).innerText = a.nik;
+                    newRow.insertCell(2).innerText = a.tanggal;
+                    newRow.insertCell(3).innerText = a.hadir;
+                    newRow.insertCell(4).innerText = a.pulang;
+                    
+                    const fotoCell = newRow.insertCell(5);
+                    if (a.foto_hadir && a.foto_hadir !== "-") {
+                        const img = document.createElement('img');
+                        img.src = a.foto_hadir;
+                        img.alt = "Foto Hadir";
+                        img.style.width = '50px';
+                        img.style.height = '50px';
+                        img.style.cursor = 'pointer';
+                        img.onclick = () => window.open(a.foto_hadir);
+                        fotoCell.appendChild(img);
+                    } else {
+                        fotoCell.innerText = "-";
+                    }
+                }
+            });
+        }
+
+        function saveAbsensi() {
+            localStorage.setItem("absensi", JSON.stringify(absensi));
+        }
+
+        function exportCSV() {
+            let csv = "Nama,NIK,Tanggal,Jam Hadir,Jam Pulang\n"; 
+            absensi.forEach(a => {
+                csv += `${a.nama},${a.nik},${a.tanggal},"${a.hadir || ""}","${a.pulang || ""}"\n`;
+            });
+            const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.setAttribute("hidden", "");
+            a.setAttribute("href", url);
+            a.setAttribute("download", "data_absensi_geolokasi.csv"); 
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            showPopup("Data berhasil diexport ke CSV! 💾");
+        }
+
+        function showPopup(message) {
+            const popup = document.getElementById("popup");
+            // Menghapus referensi ke "cyber security" dan mengandalkan status pesan
+            popup.style.background = (message.includes("berhasil") || message.includes("Selamat datang") || message.includes("Aktifkan")) ? '#27ae60' : (message.includes("Gagal") || message.includes("salah") || message.includes("luar area")) ? '#e74c3c' : '#f39c12';
+            
+            popup.classList.remove("show");
+            popup.innerText = message;
+            
+            setTimeout(() => {
+                popup.classList.add("show");
+                
+                setTimeout(() => {
+                    popup.classList.remove("show");
+                }, 4000);
+            }, 10);
+        }
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            // Mempertahankan pengecekan HTTPS secara teknis agar kamera/lokasi berfungsi
+            if (window.location.protocol !== 'https:') {
+                // Mengubah pesan peringatan menjadi netral
+                console.warn("Peringatan: Akses kamera dan lokasi mungkin tidak berfungsi tanpa koneksi aman (HTTPS/localhost).");
+            }
+            loadAbsensi();
+            updateBelumAbsen();
+            updateRekap();
+        });
+    </script>
+</body>
+</html>
